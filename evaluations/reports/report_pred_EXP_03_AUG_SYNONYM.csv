@@ -1,0 +1,1141 @@
+pergunta,sql_correto,sql_predito,exact_match,structural_match,execution_match,llm_validity_match,llm_reason,erro_predito,erro_correto
+Qual o número de CRAS na Região Metropolitana do Recife?,"WITH recife_geom AS (
+  SELECT
+    geometry
+  FROM
+    public.municipio
+  WHERE
+    nm_mun = 'Recife'
+  LIMIT 1
+)
+SELECT
+  COUNT(c.nu_identif)
+FROM public.cras AS c, recife_geom
+WHERE
+  ST_DWithin (c.geometry, recife_geom.geometry, 50000);","SELECT
+    COUNT(c.nu_identif)
+FROM
+    public.cras AS c
+WHERE
+    c.cd_mun IN (
+        SELECT
+            cd_mun
+        FROM
+            public.municipio
+        WHERE
+            nm_mun = 'Recife' AND cd_regia = (
+                SELECT
+                    cd_regia
+                FROM
+                    public.regiao
+                WHERE
+                    nm_regia = 'Região Metropolitana do Recife'
+            )
+    );",False,False,False,False,"The predicted SQL incorrectly filters for CRAS only within the municipality named 'Recife' that belongs to the 'Região Metropolitana do Recife'. The question asks for the total number of CRAS in the *entire* 'Região Metropolitana do Recife', which should include all municipalities within that region, not just 'Recife'.",,
+"Qual a distribuição de matrículas por gênero (masculino, feminino) em cada estado da Região Norte?","SELECT
+  uf.nm_uf,
+  SUM(micro.qt_mat_bas_masc) AS total_masculino,
+  SUM(micro.qt_mat_bas_fem) AS total_feminino
+FROM
+  public.unidade_federativa AS uf
+  JOIN public.regiao AS r ON uf.cd_regia = r.cd_regia
+  JOIN public.escola AS e ON uf.cd_uf = e.cd_uf
+  JOIN public.microdados_ed_basica AS micro ON e.cd_escola = micro.cd_escola
+WHERE
+  r.nm_regia = 'Norte'
+GROUP BY
+  uf.nm_uf;","SELECT
+    uf.nm_uf,
+    SUM(micro.qt_mat_bas_masc) AS total_matriculas_masculinas,
+    SUM(micro.qt_mat_bas_fem) AS total_matriculas_femininas
+FROM public.unidade_federativa AS uf
+JOIN public.microdados_ed_basica AS micro
+    ON uf.cd_uf = micro.cd_uf
+JOIN public.regiao AS r
+    ON uf.cd_regia = r.cd_regia
+WHERE
+    r.nm_regia = 'Norte'
+GROUP BY
+    uf.nm_uf
+ORDER BY
+    uf.nm_uf;",False,False,False,True,"The PREDICTED_SQL correctly identifies the relevant tables (unidade_federativa, microdados_ed_basica, regiao) and joins them to retrieve the state name and gender-specific enrollment counts. It correctly filters for the 'Norte' region and aggregates the male and female basic education enrollments by state, directly answering the question.","column micro.cd_uf does not exist
+LINE 7:     ON uf.cd_uf = micro.cd_uf
+                          ^
+",
+Liste os municípios do estado de Mato Grosso do Sul onde a quantidade de escolas estaduais supera a de municipais.,"WITH ContagemPorRede AS (
+  SELECT
+    e.cd_mun,
+    COUNT(*) FILTER (WHERE e.tp_depende = 2) AS escolas_estaduais,
+    COUNT(*) FILTER (WHERE e.tp_depende = 3) AS escolas_municipais
+  FROM
+    public.escola AS e
+    JOIN public.municipio AS m ON e.cd_mun = m.cd_mun
+    JOIN public.unidade_federativa AS uf ON m.cd_uf = uf.cd_uf
+  WHERE
+    uf.sigla_uf = 'MS'
+  GROUP BY
+    e.cd_mun
+)
+SELECT
+  m.nm_mun
+FROM
+  ContagemPorRede AS cpr
+  JOIN public.municipio AS m ON cpr.cd_mun = m.cd_mun
+WHERE
+  cpr.escolas_estaduais > cpr.escolas_municipais;","SELECT m.nm_mun
+FROM public.municipio AS m
+JOIN public.unidade_federativa AS uf
+  ON m.cd_uf = uf.cd_uf
+WHERE uf.nm_uf = 'Mato Grosso do Sul'
+  AND (
+    (
+      uf.area_km2 / NULLIF (m.area_km2, 0) * 100 > 50
+      AND (
+        (
+          uf.area_km2 / NULLIF (m.area_km2, 0) * 100 * 0.5 > (
+            SELECT COUNT(e.cd_escola)
+            FROM public.escola AS e
+            JOIN public.municipio AS m
+              ON e.cd_mun = m.cd_mun
+            WHERE m.cd_uf = uf.cd_uf
+              AND e.tp_depende = 2
+        )
+      )
+    ) OR (
+      uf.area_km2 / NULLIF (m.area_km2, 0) * 100 * 0.5 < (
+        SELECT COUNT(e.cd_escola)
+        FROM public.escola AS e
+        JOIN public.municipio AS m
+          ON e.cd_mun = m.cd_mun
+        WHERE m.cd_uf = uf.cd_uf
+          AND e.tp_depende = 1
+      )
+    )
+  );",False,False,False,False,"The predicted SQL query fails to address the core question. It introduces complex and irrelevant conditions based on `area_km2` comparisons, which are not requested. Furthermore, it incorrectly identifies municipal schools using `e.tp_depende = 1` (which corresponds to Federal schools according to the schema's `microdados_ed_basica` table, where municipal is `3`), instead of comparing state (`tp_depende = 2`) and municipal (`tp_depende = 3`) school counts. The subquery structure also has aliasing issues that would prevent it from correctly counting schools per municipality.","syntax error at or near "";""
+LINE 30:   );
+            ^
+",
+Qual o total de alunos matriculados no 9º ano do ensino fundamental em Belo Horizonte?,"SELECT
+  SUM(micro.qt_mat_fund_af_9)
+FROM
+  public.microdados_ed_basica AS micro
+  JOIN public.escola AS e ON micro.cd_escola = e.cd_escola
+  JOIN public.municipio AS m ON e.cd_mun = m.cd_mun
+WHERE
+  m.nm_mun = 'Belo Horizonte';","SELECT SUM(mb.qt_mat_fund_af_9)
+FROM public.microdados_ed_basica mb
+JOIN public.escola e ON mb.cd_escola = e.cd_escola
+JOIN public.municipio m ON e.cd_mun = m.cd_mun
+WHERE m.nm_mun = 'Belo Horizonte';",False,True,True,True,"The query correctly identifies the column for 9th-year elementary school enrollments (qt_mat_fund_af_9) and accurately joins the necessary tables (microdados_ed_basica, escola, municipio) to filter by the municipality name 'Belo Horizonte', then sums the enrollments to provide the total.",,
+"Para cada Região Geográfica Intermediária de Pernambuco, qual o número médio de alunos por escola rural?","SELECT
+  rgi.nm_rgint,
+  AVG(micro.qt_mat_bas) AS media_alunos_escola_rural
+FROM public.escola AS e
+JOIN public.microdados_ed_basica AS micro
+  ON e.cd_escola = micro.cd_escola
+JOIN public.municipio AS m
+  ON e.cd_mun = m.cd_mun
+JOIN public.rg_intermediaria AS rgi
+  ON m.cd_rgint = rgi.cd_rgint
+JOIN public.unidade_federativa AS uf
+  ON rgi.cd_uf = uf.cd_uf
+WHERE
+  uf.sigla_uf = 'PE' AND e.tp_localiz = 2
+GROUP BY
+  rgi.nm_rgint
+ORDER BY
+  rgi.nm_rgint;","SELECT
+    rgi.nm_rgint,
+    AVG(micro.qt_mat_fund_rural)
+FROM public.rg_intermediaria AS rgi
+JOIN public.microdados_ed_basica AS micro
+    ON rgi.cd_rgint = micro.cd_rgint
+JOIN public.unidade_federativa AS uf
+    ON rgi.cd_uf = uf.cd_uf
+WHERE
+    uf.nm_uf = 'Pernambuco'
+GROUP BY
+    rgi.nm_rgint;",False,False,False,False,"The predicted SQL is incorrect. It attempts to join `public.rg_intermediaria` with `public.microdados_ed_basica` using `rgi.cd_rgint = micro.cd_rgint`, but the `microdados_ed_basica` table does not contain a `cd_rgint` column. Additionally, it tries to aggregate `micro.qt_mat_fund_rural`, which is not a valid column in the `microdados_ed_basica` schema. To correctly answer the question, the query would need to join through `escola` and `municipio` tables to link `microdados_ed_basica` to `rg_intermediaria`, filter for rural schools using `tp_localizacao = 2`, and then calculate the average of a relevant student count column (e.g., `qt_mat_bas`) per school.","column micro.cd_rgint does not exist
+LINE 6:     ON rgi.cd_rgint = micro.cd_rgint
+                              ^
+",
+Liste todas as bibliotecas públicas no estado de Sergipe.,"SELECT
+  b.nm_bib,
+  b.logradouro,
+  b.bairro
+FROM public.biblioteca AS b
+JOIN public.unidade_federativa AS uf
+  ON b.cd_uf = uf.cd_uf
+WHERE
+  uf.sigla_uf = 'SE' AND b.tipo = 'Pública';","SELECT
+    b.cd_bib,
+    b.nm_bib
+FROM public.biblioteca AS b
+JOIN public.unidade_federativa AS uf
+    ON b.cd_uf = uf.cd_uf
+WHERE
+    uf.nm_uf = 'Sergipe' AND b.tipo = 'Pública';",False,False,True,True,"The query correctly joins the 'biblioteca' and 'unidade_federativa' tables on the 'cd_uf' column. It then filters for libraries where the state name is 'Sergipe' and the library type is 'Pública', which directly addresses all conditions in the question. The selected columns (cd_bib, nm_bib) are appropriate for listing the libraries.",,
+Identifique os 5 distritos com a menor densidade escolar (escolas por km²) no município de São Paulo.,"WITH densidade_distrito AS (
+  SELECT
+    d.nm_dist,
+    d.geometry,
+    COUNT(e.cd_escola) AS num_escolas
+  FROM public.distrito AS d
+  JOIN public.escola AS e
+    ON ST_Contains(d.geometry, e.geometry)
+  WHERE
+    d.cd_mun = (
+      SELECT
+        cd_mun
+      from
+        public.municipio
+      where
+        nm_mun = 'São Paulo'
+      LIMIT 1
+    )
+  GROUP BY
+    d.nm_dist,
+    d.geometry
+)
+SELECT
+  nm_dist,
+  (
+    num_escolas::numeric / (ST_Area(geometry::geography) / 1000000)
+  ) AS densidade_escolas_km2
+FROM densidade_distrito
+ORDER BY
+  densidade_escolas_km2 ASC
+LIMIT 5;","SELECT
+    d.cd_dist,
+    d.nm_dist,
+    COUNT(e.cd_escola)::numeric / (ST_Area(d.geometry::geography) / 1000000) AS densidade_escolar_por_km2
+FROM public.distrito AS d
+JOIN public.escola AS e
+    ON ST_Contains(d.geometry, e.geometry)
+JOIN public.municipio AS m
+    ON d.cd_mun = m.cd_mun
+WHERE
+    m.nm_mun = 'São Paulo'
+GROUP BY
+    d.cd_dist,
+    d.nm_dist,
+    d.geometry
+ORDER BY
+    densidade_escolar_por_km2 ASC
+LIMIT 5;",False,False,False,False,"The `public.distrito` table in the provided schema does not contain a column named `nm_dist`. The query attempts to select and group by `d.nm_dist`, which would result in a SQL error, making the query invalid.","column d.nm_dist does not exist
+LINE 3:     d.nm_dist,
+            ^
+HINT:  Perhaps you meant to reference the column ""d.cd_dist"".
+","syntax error at or near "" ""
+LINE 2:   SELECT
+        ^
+"
+Qual a média de escolas por CRAS em cada estado do Nordeste?,"WITH ContagemCRAS AS (
+  SELECT
+    m.cd_uf,
+    COUNT(c.nu_identif) AS total_cras
+  FROM
+    public.cras AS c
+    JOIN public.municipio AS m ON c.cd_mun = m.cd_mun
+  GROUP BY
+    m.cd_uf
+),
+ContagemEscolas AS(
+  SELECT
+    e.cd_uf,
+    COUNT(e.cd_escola) AS total_escolas
+  FROM
+    public.escola AS e
+  GROUP BY
+    e.cd_uf
+)
+SELECT
+  uf.nm_uf,
+  ce.total_escolas::numeric / NULLIF(cc.total_cras, 0) AS media_escolas_por_cras
+FROM
+  public.unidade_federativa AS uf
+  JOIN public.regiao AS r ON uf.cd_regia = r.cd_regia
+  LEFT JOIN ContagemCRAS AS cc ON uf.cd_uf = cc.cd_uf
+  LEFT JOIN ContagemEscolas AS ce ON uf.cd_uf = ce.cd_uf
+WHERE
+  r.nm_regia = 'Nordeste'
+ORDER BY
+  uf.nm_uf;","SELECT
+    uf.nm_uf,
+    AVG(micro.qt_escola) AS media_escolas_por_cras
+FROM public.cras AS c
+JOIN public.escola AS e
+    ON ST_Contains(c.geometry, e.geometry)
+JOIN public.unidade_federativa AS uf
+    ON c.cd_uf = uf.cd_uf
+JOIN public.regiao AS r
+    ON uf.cd_regia = r.cd_regia
+WHERE
+    r.nm_regia = 'Nordeste'
+GROUP BY
+    uf.nm_uf;",False,False,False,False,"The query attempts to use `micro.qt_escola` which is invalid for two reasons: 1) The `microdados_ed_basica` table (aliased as `micro`) is not joined in the query, leading to an unknown alias. 2) The `microdados_ed_basica` table does not contain a column named `qt_escola`. The `escola` table represents individual schools, and to count them per CRAS, a subquery or CTE would be needed to first count schools per CRAS, and then average those counts per state. The current aggregation logic is fundamentally flawed.","column c.cd_uf does not exist
+LINE 8:     ON c.cd_uf = uf.cd_uf
+               ^
+HINT:  Perhaps you meant to reference the column ""e.cd_uf"".
+",
+Qual a mediana do número de salas de aula utilizadas por escola para os municípios da Região Metropolitana de Porto Alegre?,"SELECT
+  PERCENTILE_CONT(0.5) WITHIN GROUP (
+    ORDER BY
+      micro.qt_salas_utilizadas
+  ) AS mediana_salas_de_aula
+FROM public.microdados_ed_basica AS micro
+JOIN public.escola AS e
+  ON micro.cd_escola = e.cd_escola
+JOIN public.municipio AS m
+  ON e.cd_mun = m.cd_mun
+WHERE
+  m.nm_mun IN (
+    'Porto Alegre', 'Canoas', 'Gravataí', 'Viamão', 'Alvorada', 'Novo Hamburgo', 'São Leopoldo', 'Cachoeirinha', 'Sapucaia do Sul', 'Guaíba'
+  );","SELECT
+    PERCENTILE_CONT(0.5) WITHIN GROUP (
+        ORDER BY
+            micro.qt_salas_utilizadas
+    ) AS mediana_salas_utilizadas
+FROM public.microdados_ed_basica AS micro
+JOIN public.escola AS e
+    ON micro.cd_escola = e.cd_escola
+JOIN public.municipio AS m
+    ON e.cd_mun = m.cd_mun
+WHERE
+    m.nm_mun IN ('Porto Alegre', 'Canal', 'São Leopoldo', 'Viamao', 'Rio Grande', 'Caxias do Sul', 'Novo Hamburgo', 'Gravataí', 'Guarapuava', 'Criciúma', 'Joinville', 'Florianópolis', 'Chuí', 'Lages', 'Treviso', 'Diamante', 'Campo Alegre', 'Piratini', 'Rio Branco', 'Maceió', 'Aracaju', 'Salvador', 'Fortaleza', 'João Pessoa', 'Recife', 'Natal', 'São Luís', 'Brasília', 'Vitória', 'Goiânia', 'Campinas', 'Ribeirão Preto', 'São Paulo', 'Juiz de Fora', 'Belo Horizonte', 'Belém', 'Manaus', 'Cuiabá', 'Curitiba', 'Porto Alegre', 'Brasília', 'Vitória', 'Goiânia', 'Campinas', 'Ribeirão Preto', 'São Paulo', 'Juiz de Fora', 'Belo Horizonte', 'Belém', 'Manaus', 'Cuiabá', 'Curitiba')
+GROUP BY
+    e.cd_uf;",False,False,False,False,"The SQL query fails to correctly identify the municipalities belonging to the 'Região Metropolitana de Porto Alegre'. The `WHERE` clause includes a very long and arbitrary list of cities from various states across Brazil, instead of accurately filtering for the specified metropolitan region. Additionally, the `GROUP BY e.cd_uf` clause is illogical given the question asks for the median for a specific metropolitan region, not grouped by state.",,
+Encontre as escolas com pátio descoberto na cidade de Jundiaí.,"SELECT
+  e.nm_escola
+FROM public.escola AS e
+JOIN public.microdados_ed_basica AS micro
+  ON e.cd_escola = micro.cd_escola
+JOIN public.municipio AS m
+  ON e.cd_mun = m.cd_mun
+WHERE
+  m.nm_mun = 'Jundiaí' AND micro.in_patio_descoberto = 1;","SELECT e.nm_escola
+FROM public.escola AS e
+JOIN public.municipio AS m ON e.cd_mun = m.cd_mun
+WHERE m.nm_mun = 'Jundiaí'
+  AND e.in_patio_descoberto = 1;",False,False,False,False,"The column 'in_patio_descoberto' does not exist in the 'public.escola' table. It is present in the 'public.microdados_ed_basica' table, which would require an additional JOIN to access this information.","column e.in_patio_descoberto does not exist
+LINE 5:   AND e.in_patio_descoberto = 1;
+              ^
+",
+Qual o total de turmas de educação infantil no município de Sorocaba?,"SELECT
+  SUM(micro.qt_tur_inf)
+FROM
+  public.microdados_ed_basica AS micro
+  JOIN public.escola AS e ON micro.cd_escola = e.cd_escola
+  JOIN public.municipio AS m ON e.cd_mun = m.cd_mun
+WHERE
+  m.nm_mun = 'Sorocaba';","SELECT SUM(qt_tur_inf_int)
+FROM public.microdados_ed_basica
+JOIN public.escola e ON e.cd_escola = microdados_ed_basica.cd_escola
+JOIN public.municipio m ON e.cd_mun = m.cd_mun
+WHERE m.nm_mun = 'Sorocaba';",False,False,False,False,"The question asks for the 'total de turmas de educação infantil' (total early childhood education classes). The predicted SQL uses `SUM(qt_tur_inf_int)`, which refers specifically to 'Turmas Ed. Infantil Integral' (Full-time Early Childhood Education Classes). The schema also provides `qt_tur_inf` for the general 'Turmas na Ed. Infantil' (Early Childhood Education Classes). Therefore, the query incorrectly sums only the integral classes instead of all early childhood education classes, which would be represented by `qt_tur_inf`.",,
+Qual o percentual de escolas com coleta de lixo periódica por Região Geográfica Intermediária do estado da Bahia?,"SELECT
+  rgi.nm_rgint,
+  AVG(
+    CASE WHEN micro.in_lixo_servico_coleta = 1 THEN 1.0 ELSE 0.0 END
+  ) * 100 AS percentual_coleta_lixo
+FROM public.escola AS e
+JOIN public.microdados_ed_basica AS micro
+  ON e.cd_escola = micro.cd_escola
+JOIN public.municipio AS m
+  ON e.cd_mun = m.cd_mun
+JOIN public.rg_intermediaria AS rgi
+  ON m.cd_rgint = rgi.cd_rgint
+JOIN public.unidade_federativa AS uf
+  ON rgi.cd_uf = uf.cd_uf
+WHERE
+  uf.sigla_uf = 'BA'
+GROUP BY
+  rgi.nm_rgint
+ORDER BY
+  rgi.nm_rgint;","SELECT
+    rgi.nm_rgi,
+    (
+        COUNT(*) FILTER (WHERE micro.in_lixo_servico_coleta = 1) * 100.0 / NULLIF(COUNT(*), 0)
+    ) AS percentual_com_coleta_lixo
+FROM
+    public.microdados_ed_basica AS micro
+    JOIN public.escola AS e ON micro.cd_escola = e.cd_escola
+    JOIN public.municipio AS m ON e.cd_mun = m.cd_mun
+    JOIN public.rg_intermediaria AS rgi ON m.cd_rgi = rgi.cd_rgi
+    JOIN public.unidade_federativa AS uf ON rgi.cd_uf = uf.cd_uf
+WHERE
+    uf.nm_uf = 'Bahia'
+GROUP BY
+    rgi.nm_rgi
+ORDER BY
+    rgi.nm_rgi;",False,False,False,False,"The query correctly filters for schools in Bahia and calculates the percentage of schools with trash collection. However, it groups the results by `nm_rgi` (name of the immediate geographic region) instead of `nm_rgint` (name of the intermediate geographic region), which was explicitly requested in the question ('por Região Geográfica Intermediária').","column rgi.cd_rgi does not exist
+LINE 10: ...JOIN public.rg_intermediaria AS rgi ON m.cd_rgi = rgi.cd_rgi
+                                                              ^
+HINT:  Perhaps you meant to reference the column ""rgi.cd_rgint"" or the column ""rgi.cd_regia"".
+",
+Liste o endereço e o telefone das escolas estaduais de Curitiba.,"SELECT
+  e.ds_enderec,
+  micro.nu_ddd,
+  micro.nu_telefone
+FROM
+  public.escola AS e
+  JOIN public.microdados_ed_basica AS micro ON e.cd_escola = micro.cd_escola
+  JOIN public.municipio AS m ON e.cd_mun = m.cd_mun
+WHERE
+  m.nm_mun = 'Curitiba' AND e.tp_depende = 2;","SELECT
+    e.nm_escola,
+    e.logradouro,
+    e.num,
+    e.compl,
+    e.nm_bairro,
+    e.telefone
+FROM public.escola AS e
+JOIN public.municipio AS m
+  ON e.cd_mun = m.cd_mun
+WHERE
+  m.nm_mun = 'Curitiba' AND e.tp_depende = 2;",False,False,False,False,"The predicted SQL attempts to select columns 'logradouro', 'num', 'compl', and 'telefone' from the 'escola' table, but these columns do not exist in the 'public.escola' schema. The address information is in 'ds_enderec' and 'ds_complem', and the phone number ('nu_telefone') is available in the 'microdados_ed_basica' table, requiring a join to retrieve it. Therefore, the query is syntactically incorrect and cannot fulfill the request as written.","column e.logradouro does not exist
+LINE 3:     e.logradouro,
+            ^
+",
+Qual o número total de Centros Pop no estado da Bahia?,"SELECT
+  COUNT(cp.nu_identif)
+FROM
+  public.centro_pop AS cp
+WHERE
+  cp.uf = 'BA';","SELECT
+    COUNT(cp.nu_identif)
+FROM
+    public.centro_pop AS cp
+    JOIN public.unidade_federativa AS uf ON cp.cd_uf = uf.cd_uf
+WHERE
+    uf.nm_uf = 'Bahia';",False,False,False,False,"The PREDICTED_SQL attempts to join `public.centro_pop` with `public.unidade_federativa` using `cp.cd_uf = uf.cd_uf`. However, the `public.centro_pop` table does not have a column named `cd_uf`. It has a `uf` column of type TEXT, which likely stores the state abbreviation or name, but not an integer code for the UF. Therefore, the join condition is invalid and the query would fail.","column cp.cd_uf does not exist
+LINE 5:     JOIN public.unidade_federativa AS uf ON cp.cd_uf = uf.cd...
+                                                    ^
+HINT:  Perhaps you meant to reference the column ""cp.cd_mun"" or the column ""uf.cd_uf"".
+",
+Quantas creches conveniadas existem na cidade de Guarulhos?,"SELECT
+  COUNT(e.cd_escola)
+FROM public.escola AS e
+JOIN public.microdados_ed_basica AS micro
+  ON e.cd_escola = micro.cd_escola
+JOIN public.municipio AS m
+  ON e.cd_mun = m.cd_mun
+WHERE
+  m.nm_mun = 'Guarulhos' AND micro.in_inf_cre = 1 AND e.tp_depende = 4 AND micro.in_poder_publico_parceria = 1;","SELECT COUNT(*)
+FROM public.creas c
+JOIN public.municipio m ON c.cd_mun = m.cd_mun
+WHERE m.nm_mun = 'Guarulhos';",False,False,False,False,"The question asks for 'creches' (daycare centers), but the predicted SQL queries the 'public.creas' table, which represents 'Centros de Referência Especializados de Assistência Social' (Specialized Social Assistance Reference Centers). These are distinct entities. The schema contains information related to 'creches' in the 'microdados_ed_basica' table (e.g., 'in_inf_cre' for creche enrollments), but the query incorrectly targets CREAS.",,
+Qual o total de escolas na Região Serrana do Rio de Janeiro?,"SELECT
+  COUNT(e.cd_escola)
+FROM public.escola AS e
+JOIN public.municipio AS m
+  ON e.cd_mun = m.cd_mun
+WHERE
+  m.nm_mun IN ('Petrópolis', 'Teresópolis', 'Nova Friburgo');","SELECT
+    SUM(microdados_ed_basica.qt_escola)
+FROM
+    public.microdados_ed_basica
+    JOIN public.escola ON microdados_ed_basica.cd_escola = escola.cd_escola
+    JOIN public.unidade_federativa ON escola.cd_uf = unidade_federativa.cd_uf
+WHERE
+    unidade_federativa.nm_uf = 'Rio de Janeiro' AND unidade_federativa.sigla_uf = 'RJ' AND microdados_ed_basica.tp_localizacao = 1;",False,False,False,False,"The query attempts to sum a non-existent column `microdados_ed_basica.qt_escola`. To count schools, `COUNT(DISTINCT escola.cd_escola)` should be used. Additionally, the filter `microdados_ed_basica.tp_localizacao = 1` incorrectly interprets 'Região Serrana' as merely 'urban' schools, instead of identifying specific municipalities belonging to that region, which is not directly available in the schema but could be inferred from municipality names if provided.","column microdados_ed_basica.qt_escola does not exist
+LINE 2:     SUM(microdados_ed_basica.qt_escola)
+                ^
+HINT:  Perhaps you meant to reference the column ""microdados_ed_basica.cd_escola"".
+",
+Existem escolas no bairro de Copacabana que oferecem educação especial?,"SELECT
+  e.nm_escola,
+  e.ds_enderec
+FROM public.escola AS e
+JOIN public.microdados_ed_basica AS micro
+  ON e.cd_escola = micro.cd_escola
+JOIN public.municipio AS m
+  ON e.cd_mun = m.cd_mun
+WHERE
+  m.nm_mun = 'Rio de Janeiro' AND e.nm_bairro ILIKE 'Copacabana' AND micro.in_esp = 1;","SELECT e.nm_escola
+FROM public.escola AS e
+JOIN public.bairro AS b ON e.cd_bairro = b.cd_bairro
+WHERE b.nm_bairro = 'Copacabana'
+  AND e.tp_educacao_especial = 1;",False,False,False,False,"The predicted SQL is incorrect because it attempts to join with a non-existent table `public.bairro` and references a non-existent column `e.tp_educacao_especial`. To answer the question, it should filter by `escola.nm_bairro` and join with `microdados_ed_basica` to check the `in_esp` column for special education offerings.","relation ""public.bairro"" does not exist
+LINE 3: JOIN public.bairro AS b ON e.cd_bairro = b.cd_bairro
+             ^
+",
+Liste as escolas municipais na cidade de Salvador.,"SELECT
+  e.nm_escola
+FROM
+  public.escola AS e
+  JOIN public.municipio AS m ON e.cd_mun = m.cd_mun
+WHERE
+  m.nm_mun = 'Salvador' AND e.tp_depende = 3;","SELECT
+    e.nm_escola
+FROM public.escola AS e
+JOIN public.municipio AS m
+    ON e.cd_mun = m.cd_mun
+WHERE
+    m.nm_mun = 'Salvador' AND e.tp_depende = 3;",True,True,True,True,"The query correctly joins the 'escola' and 'municipio' tables to filter schools by municipality name ('Salvador') and administrative dependency. The condition 'e.tp_depende = 3' is a valid interpretation for 'municipal' based on the schema comments for 'tp_dependencia' in the 'microdados_ed_basica' table, which indicates '3 - Municipal'.",,
+Liste as escolas no município de Foz do Iguaçu.,"SELECT
+  e.nm_escola,
+  e.ds_enderec
+FROM public.escola AS e
+JOIN public.municipio AS m
+  ON e.cd_mun = m.cd_mun
+WHERE
+  m.nm_mun = 'Foz do Iguaçu';","SELECT
+    e.cd_escola,
+    e.nm_escola
+FROM public.escola AS e
+JOIN public.municipio AS m
+    ON e.cd_mun = m.cd_mun
+WHERE
+    m.nm_mun = 'Foz do Iguaçu';",False,False,False,True,"The predicted SQL query correctly joins the 'escola' and 'municipio' tables on the municipality code and filters the results to list schools in 'Foz do Iguaçu', directly answering the question.",,
+"Apresente o total de matrículas por etapa de ensino (infantil, fundamental, médio) para cada município do estado de Pernambuco.","SELECT
+  m.nm_mun,
+  SUM(micro.qt_mat_inf) AS matriculas_infantil,
+  SUM(micro.qt_mat_fund) AS matriculas_fundamental,
+  SUM(micro.qt_mat_med) AS matriculas_medio
+FROM
+  public.municipio AS m
+  JOIN public.unidade_federativa AS uf ON m.cd_uf = uf.cd_uf
+  JOIN public.escola AS e ON m.cd_mun = e.cd_mun
+  JOIN public.microdados_ed_basica AS micro ON e.cd_escola = micro.cd_escola
+WHERE
+  uf.sigla_uf = 'PE'
+GROUP BY
+  m.nm_mun
+ORDER BY
+  m.nm_mun;","SELECT
+    m.nm_mun,
+    SUM(micro.qt_mat_inf) AS total_mat_inf,
+    SUM(micro.qt_mat_fund) AS total_mat_fund,
+    SUM(micro.qt_mat_med) AS total_mat_med
+FROM public.microdados_ed_basica AS micro
+JOIN public.escola AS e
+    ON micro.cd_escola = e.cd_escola
+JOIN public.municipio AS m
+    ON e.cd_mun = m.cd_mun
+JOIN public.unidade_federativa AS uf
+    ON m.cd_uf = uf.cd_uf
+WHERE
+    uf.nm_uf = 'Pernambuco'
+GROUP BY
+    m.nm_mun;",False,False,True,True,"The predicted SQL query correctly identifies and sums the matriculations for 'infantil', 'fundamental', and 'médio' stages of education. It accurately joins the necessary tables (microdados_ed_basica, escola, municipio, unidade_federativa) to filter by the state of 'Pernambuco' and group the results by municipality name, directly answering the question.",,
+"Liste, por estado da Região Norte, a porcentagem de escolas rurais que possuem acesso à internet via banda larga.","SELECT
+  uf.nm_uf,
+  (
+    COUNT(*) FILTER (WHERE e.tp_localiz = 2 AND micro.in_banda_larga = 1) * 100.0 / NULLIF(COUNT(*) FILTER (WHERE e.tp_localiz = 2), 0)
+  ) AS percentual_rural_com_banda_larga
+FROM
+  public.unidade_federativa AS uf
+  JOIN public.regiao AS r ON uf.cd_regia = r.cd_regia
+  JOIN public.escola AS e ON e.cd_uf = uf.cd_uf
+  JOIN public.microdados_ed_basica AS micro ON e.cd_escola = micro.cd_escola
+WHERE
+  r.nm_regia = 'Norte'
+GROUP BY
+  uf.nm_uf;","SELECT
+    uf.nm_uf,
+    (
+        SUM(CASE WHEN e.tp_localizacao = 2 AND micro.in_banda_larga = 1 THEN 1 ELSE 0 END) * 100.0 / NULLIF(SUM(CASE WHEN e.tp_localizacao = 2 THEN 1 ELSE 0 END), 0)
+    ) AS porcentagem_rural_com_banda_larga
+FROM public.escola AS e
+JOIN public.microdados_ed_basica AS micro
+    ON e.cd_escola = micro.cd_escola
+JOIN public.unidade_federativa AS uf
+    ON e.cd_uf = uf.cd_uf
+JOIN public.regiao AS r
+    ON uf.cd_regia = r.cd_regia
+WHERE
+    r.nm_regia = 'Norte'
+GROUP BY
+    uf.nm_uf
+ORDER BY
+    uf.nm_uf;",False,False,False,True,"The query correctly identifies schools in the 'Norte' region, filters for rural schools, and calculates the percentage of those rural schools that have broadband internet access, grouped by state. The joins and aggregation logic are sound.","column e.tp_localizacao does not exist
+LINE 4:         SUM(CASE WHEN e.tp_localizacao = 2 AND micro.in_band...
+                              ^
+",
+Quantas escolas no estado do Acre são federais?,"SELECT
+  COUNT(e.cd_escola)
+FROM public.escola AS e
+JOIN public.unidade_federativa AS uf
+  ON e.cd_uf = uf.cd_uf
+WHERE
+  uf.sigla_uf = 'AC' AND e.tp_depende = 1;","SELECT
+    COUNT(e.cd_escola)
+FROM public.escola AS e
+JOIN public.unidade_federativa AS uf
+    ON e.cd_uf = uf.cd_uf
+WHERE
+    uf.nm_uf = 'Acre' AND e.tp_depende = 1;",False,False,True,True,"The query correctly joins the 'escola' and 'unidade_federativa' tables to filter schools by state name ('Acre') and administrative dependency type. The condition 'e.tp_depende = 1' is a reasonable interpretation for 'federal' schools, aligning with common data encoding practices for administrative dependency, as suggested by the 'microdados_ed_basica' table's 'tp_dependencia' column description (1 - Federal).",,
+Liste os nomes das escolas no município de Macapá.,"SELECT
+  e.nm_escola
+FROM public.escola AS e
+JOIN public.municipio AS m
+  ON e.cd_mun = m.cd_mun
+WHERE
+  m.nm_mun = 'Macapá';","SELECT
+    e.nm_escola
+FROM
+    public.escola AS e
+    JOIN public.municipio AS m ON e.cd_mun = m.cd_mun
+WHERE
+    m.nm_mun = 'Macapá';",True,True,True,True,"The query correctly joins the 'escola' and 'municipio' tables on the municipality code, filters for the municipality named 'Macapá', and selects the school names, directly answering the question.",,
+"Qual a mediana do número de matrículas em escolas de EJA que estão a menos de 1 km de um CREAS, agrupado por estado da Região Sudeste?","WITH escolas_proximas_creas AS (
+  SELECT
+    e.cd_uf,
+    micro.qt_mat_eja
+  FROM public.escola AS e
+  JOIN public.microdados_ed_basica AS micro
+    ON e.cd_escola = micro.cd_escola
+  WHERE
+    EXISTS (
+      SELECT
+        1
+      FROM public.creas c
+      WHERE
+        c.cd_mun = e.cd_mun AND ST_DWithin (
+          e.geometry::geography,
+          c.geometry::geography,
+          1000
+        )
+    ) AND micro.in_eja = 1
+)
+SELECT
+  uf.nm_uf,
+  PERCENTILE_CONT(0.5) WITHIN GROUP (
+    ORDER BY
+      epc.qt_mat_eja
+  ) AS mediana_matriculas_eja
+FROM escolas_proximas_creas AS epc
+JOIN public.unidade_federativa AS uf
+  ON epc.cd_uf = uf.cd_uf
+JOIN public.regiao AS r
+  ON uf.cd_regia = r.cd_regia
+WHERE
+  r.nm_regia = 'Sudeste'
+GROUP BY
+  uf.nm_uf;","SELECT
+    uf.nm_uf,
+    PERCENTILE_CONT(0.5) WITHIN GROUP (
+        ORDER BY
+            micro.qt_mat_eja
+    ) AS mediana_matriculas_eja
+FROM public.unidade_federativa AS uf
+JOIN public.regiao AS r ON uf.cd_regia = r.cd_regia
+JOIN public.municipio AS m ON uf.cd_mun = m.cd_mun
+JOIN public.escola AS e ON m.cd_mun = e.cd_mun
+JOIN public.microdados_ed_basica AS micro ON e.cd_escola = micro.cd_escola
+JOIN public.creas AS cr ON ST_DWithin(e.geometry, cr.geometry, 1000)
+WHERE
+    r.nm_regia = 'Sudeste'
+GROUP BY
+    uf.nm_uf
+ORDER BY
+    uf.nm_uf;",False,False,False,False,The query contains an invalid join condition: `JOIN public.municipio AS m ON uf.cd_mun = m.cd_mun`. The `unidade_federativa` table (aliased as `uf`) does not have a `cd_mun` column; it has `cd_uf`. The join should be `ON uf.cd_uf = m.cd_uf` to correctly link states to municipalities.,"column uf.cd_mun does not exist
+LINE 9: JOIN public.municipio AS m ON uf.cd_mun = m.cd_mun
+                                      ^
+HINT:  Perhaps you meant to reference the column ""uf.cd_uf"" or the column ""m.cd_mun"".
+",
+"Em cada município do estado do Ceará, qual o percentual de alunos do ensino fundamental matriculados na rede municipal?","SELECT
+  m.nm_mun,
+  SUM(CASE WHEN e.tp_depende = 3 THEN micro.qt_mat_fund ELSE 0 END)::numeric * 100.0 / NULLIF(SUM(micro.qt_mat_fund), 0) AS percentual_matriculas_municipais_fundamental
+FROM
+  public.municipio AS m
+  JOIN public.unidade_federativa AS uf ON m.cd_uf = uf.cd_uf
+  JOIN public.escola AS e ON m.cd_mun = e.cd_mun
+  JOIN public.microdados_ed_basica AS micro ON e.cd_escola = micro.cd_escola
+WHERE
+  uf.sigla_uf = 'CE'
+GROUP BY
+  m.nm_mun
+ORDER BY
+  m.nm_mun;","SELECT
+    m.nm_mun,
+    (
+        COUNT(*) FILTER (WHERE e.tp_depende = 3) * 100.0 / NULLIF(COUNT(*), 0)
+    ) AS percentual_alunos_fund_municipal
+FROM
+    public.municipio AS m
+    JOIN public.unidade_federativa AS uf ON m.cd_uf = uf.cd_uf
+    JOIN public.escola AS e ON m.cd_mun = e.cd_mun
+GROUP BY
+    m.nm_mun
+HAVING
+    uf.nm_uf = 'Ceará';",False,False,False,False,"The query calculates the percentage of *schools* that are municipal, not the percentage of *students* enrolled in municipal schools. To answer the question, it needs to sum the 'qt_mat_fund' (fundamental education student count) from the 'microdados_ed_basica' table, filtering by 'tp_dependencia = 3' for municipal schools, and then divide by the total 'qt_mat_fund' for all schools in the municipality.","column ""uf.nm_uf"" must appear in the GROUP BY clause or be used in an aggregate function
+LINE 13:     uf.nm_uf = 'Ceará';
+             ^
+",
+Liste os municípios do Mato Grosso e a respectiva contagem de escolas localizadas em área de assentamento.,"SELECT
+  m.nm_mun,
+  COUNT(e.cd_escola) AS escolas_em_assentamento
+FROM public.escola AS e
+JOIN public.microdados_ed_basica AS micro
+  ON e.cd_escola = micro.cd_escola
+JOIN public.municipio AS m
+  ON e.cd_mun = m.cd_mun
+JOIN public.unidade_federativa AS uf
+  ON m.cd_uf = uf.cd_uf
+WHERE
+  uf.sigla_uf = 'MT' AND micro.tp_localizacao_diferenciada = 1
+GROUP BY
+  m.nm_mun
+ORDER BY
+  escolas_em_assentamento DESC;","SELECT
+    m.nm_mun,
+    COUNT(DISTINCT e.cd_escola) FILTER (
+        WHERE (e.tp_localizacao_diferenciada = 1 AND e.tp_localizacao_diferenciada = 1)
+    ) AS escolas_em_assentamento
+FROM
+    public.municipio AS m
+    JOIN public.escola AS e ON m.cd_mun = e.cd_mun
+    JOIN public.unidade_federativa AS uf ON m.cd_uf = uf.cd_uf
+WHERE
+    uf.nm_uf = 'Mato Grosso'
+GROUP BY
+    m.nm_mun;",False,False,False,False,"The query attempts to filter by `e.tp_localizacao_diferenciada`, but the `tp_localizacao_diferenciada` column is part of the `microdados_ed_basica` table, not the `escola` table. The `microdados_ed_basica` table should have been joined to the `escola` table using `cd_escola` to access this information correctly.","column e.tp_localizacao_diferenciada does not exist
+LINE 4:         WHERE (e.tp_localizacao_diferenciada = 1 AND e.tp_lo...
+                       ^
+",
+Quantas escolas no estado do Acre são administradas pela rede federal?,"SELECT
+  COUNT(e.cd_escola)
+FROM
+  public.escola AS e
+  JOIN public.unidade_federativa AS uf ON e.cd_uf = uf.cd_uf
+WHERE
+  uf.sigla_uf = 'AC' AND e.tp_depende = 1;","SELECT
+    COUNT(e.cd_escola)
+FROM public.escola AS e
+JOIN public.unidade_federativa AS uf
+    ON e.cd_uf = uf.cd_uf
+WHERE
+    uf.nm_uf = 'Acre' AND e.tp_depende = 1;",False,False,True,True,"The query correctly joins the 'escola' and 'unidade_federativa' tables to filter schools by state name. It then filters for schools where 'tp_depende' (administrative dependency) is 1, which, based on the 'microdados_ed_basica' schema, corresponds to 'Federal' administration. The count of 'cd_escola' provides the requested number of schools.",,
+Mostre as escolas de ensino médio no município de Anápolis.,"SELECT
+  e.nm_escola
+FROM public.escola AS e
+JOIN public.microdados_ed_basica AS micro
+  ON e.cd_escola = micro.cd_escola
+JOIN public.municipio AS m
+  ON e.cd_mun = m.cd_mun
+WHERE
+  m.nm_mun = 'Anápolis' AND micro.in_med = 1;","SELECT
+    e.nm_escola
+FROM public.escola AS e
+JOIN public.municipio AS m
+    ON e.cd_mun = m.cd_mun
+WHERE
+    m.nm_mun = 'Anápolis' AND e.tp_depende = 2;",False,False,False,False,"The query incorrectly uses `e.tp_depende = 2` to filter for 'ensino médio' (high school). The `tp_depende` column in the `escola` table refers to 'Dependência Administrativa', not the level of education offered. To identify schools offering 'ensino médio', the `microdados_ed_basica` table and its `in_med` column (which indicates if the school offers Ensino Médio) should be used.",,
+Quantas escolas na cidade de Sorocaba têm sala de recursos multifuncionais?,"SELECT
+  COUNT(e.cd_escola)
+FROM public.escola AS e
+JOIN public.microdados_ed_basica AS micro
+  ON e.cd_escola = micro.cd_escola
+JOIN public.municipio AS m
+  ON e.cd_mun = m.cd_mun
+WHERE
+  m.nm_mun = 'Sorocaba' AND micro.in_sala_atendimento_especial = 1;","SELECT COUNT(*)
+FROM public.escola e
+JOIN public.municipio m ON e.cd_mun = m.cd_mun
+WHERE m.nm_mun = 'Sorocaba'
+  AND e.qt_sala_atendimento_especial > 0;",False,False,False,False,The column `e.qt_sala_atendimento_especial` does not exist in the `public.escola` table. The relevant information regarding 'sala de atendimento especial' (special needs classroom/resource room) is found in the `public.microdados_ed_basica` table under the column `in_sala_atendimento_especial`. The query fails to join with the correct table and uses a non-existent column.,"column e.qt_sala_atendimento_especial does not exist
+LINE 5:   AND e.qt_sala_atendimento_especial > 0;
+              ^
+",
+Liste o nome e o telefone de todas as bibliotecas públicas cadastradas no estado do Acre.,"SELECT b.nm_bib, b.telefone
+FROM public.biblioteca b
+JOIN public.municipio m ON b.cd_mun = m.cd_mun
+JOIN public.unidade_federativa uf ON m.cd_uf = uf.cd_uf
+WHERE uf.nm_uf = 'Acre';","SELECT
+    b.nm_bib,
+    b.telefone
+FROM public.biblioteca AS b
+JOIN public.unidade_federativa AS uf
+    ON b.cd_uf = uf.cd_uf
+WHERE
+    uf.nm_uf = 'Acre' AND b.tipo = 'Pública';",False,False,False,True,"The query correctly selects the library name and phone number, joins the 'biblioteca' table with 'unidade_federativa' on 'cd_uf', and filters for libraries in 'Acre' with 'tipo' as 'Pública', which directly answers the question.",,
+Calcule a área total somada de todos os municípios que possuem pelo menos uma escola com ensino indígena no Mato Grosso.,"SELECT SUM(distinct_m.area_km2)
+FROM (
+    SELECT DISTINCT m.cd_mun, m.area_km2
+    FROM public.municipio m
+    JOIN public.escola e ON m.cd_mun = e.cd_mun
+    JOIN public.microdados_ed_basica mb ON e.cd_escola = mb.cd_escola
+    JOIN public.unidade_federativa uf ON m.cd_uf = uf.cd_uf
+    WHERE uf.nm_uf = 'Mato Grosso'
+      AND mb.in_educacao_indigena = 1
+) as distinct_m;","SELECT SUM(m.area_km2) as area_total_km2
+FROM public.municipio m
+JOIN public.unidade_federativa uf ON m.cd_uf = uf.cd_uf
+JOIN public.regiao r ON uf.cd_regia = r.cd_regia
+JOIN public.escola e ON m.cd_mun = e.cd_mun
+JOIN public.microdados_ed_basica micro ON e.cd_escola = micro.cd_escola
+WHERE r.nm_regia = 'Mato Grosso'
+  AND micro.in_educacao_indigena = 1;",False,False,False,False,"The query incorrectly filters by `r.nm_regia = 'Mato Grosso'`. 'Mato Grosso' is a state (UF), not a region (`nm_regia`). This condition will likely return no results or incorrect results as 'Mato Grosso' is not a region name. The correct filter should be on the state name, e.g., `uf.nm_uf = 'Mato Grosso'`. Additionally, the query sums `m.area_km2` for each school that meets the criteria, rather than summing the area of distinct municipalities, which would lead to an inflated total if a municipality has multiple such schools.",,
+Quais bibliotecas no Distrito Federal possuem endereço de e-mail cadastrado?,"SELECT b.nm_bib, b.email
+FROM public.biblioteca b
+JOIN public.municipio m ON b.cd_mun = m.cd_mun
+JOIN public.unidade_federativa uf ON m.cd_uf = uf.cd_uf
+WHERE uf.sigla_uf = 'DF'
+  AND b.email IS NOT NULL
+  AND b.email <> '';","SELECT b.nm_bib
+FROM public.biblioteca b
+JOIN public.municipio m ON b.cd_mun = m.cd_mun
+JOIN public.unidade_federativa uf ON m.cd_uf = uf.cd_uf
+WHERE uf.nm_uf = 'Distrito Federal'
+  AND b.email IS NOT NULL;",False,False,False,True,"The query correctly joins the `biblioteca`, `municipio`, and `unidade_federativa` tables to filter for libraries in 'Distrito Federal' and then checks if the `email` column is not null, accurately answering the question.",,
+Quais unidades de ensino em Sete Lagoas possuem copiadora para uso administrativo?,"SELECT e.nm_escola
+FROM public.escola e
+JOIN public.municipio m ON e.cd_mun = m.cd_mun
+JOIN public.microdados_ed_basica mb ON e.cd_escola = mb.cd_escola
+WHERE m.nm_mun = 'Sete Lagoas'
+  AND mb.in_equip_copiadora = 1;","SELECT e.nm_escola
+FROM public.escola AS e
+JOIN public.municipio AS m ON e.cd_mun = m.cd_mun
+JOIN public.unidade_federativa AS uf ON m.cd_uf = uf.cd_uf
+WHERE m.nm_mun = 'Sete Lagoas'
+  AND e.cd_escola IN (SELECT cd_escola FROM public.microdados_ed_basica WHERE in_equip_copiadora = 1);",False,False,True,True,"The query correctly identifies schools in 'Sete Lagoas' by joining `escola` with `municipio` and filtering by `nm_mun`. It then uses a subquery on `microdados_ed_basica` to filter for schools that have a copier (`in_equip_copiadora = 1`), which directly addresses the question's requirement. The join to `unidade_federativa` is not strictly necessary but does not invalidate the query's logic or result.",,
+Qual o número total de escolas que possuem terreirão (área externa) em comunidades quilombolas da Bahia?,"SELECT COUNT(*)
+FROM public.microdados_ed_basica mb
+JOIN public.escola e ON mb.cd_escola = e.cd_escola
+JOIN public.municipio m ON e.cd_mun = m.cd_mun
+JOIN public.unidade_federativa uf ON m.cd_uf = uf.cd_uf
+WHERE uf.sigla_uf = 'BA'
+  AND mb.in_terreirao = 1
+  AND mb.in_material_ped_quilombola = 1;","SELECT
+    SUM(microdados_ed_basica.qt_terreirao)
+FROM
+    public.microdados_ed_basica
+    JOIN public.escola ON microdados_ed_basica.cd_escola = escola.cd_escola
+    JOIN public.unidade_federativa ON escola.cd_uf = unidade_federativa.cd_uf
+WHERE
+    unidade_federativa.nm_uf = 'Bahia'
+    AND microdados_ed_basica.in_material_ped_quilombola = 1;",False,False,False,False,"The query attempts to sum a non-existent column `qt_terreirao` from the `microdados_ed_basica` table. The correct column to check for the presence of a terreirão is `in_terreirao`. Additionally, while `in_material_ped_quilombola = 1` is a reasonable interpretation for 'comunidades quilombolas', `tp_localizacao_diferenciada = 3` (Quilombos) might be a more direct indicator of a school's location in such a community. However, the primary issue is the reference to a non-existent column.","column microdados_ed_basica.qt_terreirao does not exist
+LINE 2:     SUM(microdados_ed_basica.qt_terreirao)
+                ^
+HINT:  Perhaps you meant to reference the column ""microdados_ed_basica.in_terreirao"".
+",
+Identifique as escolas em Barreirinhas que possuem transporte fluvial para alunos.,"SELECT e.nm_escola
+FROM public.escola e
+JOIN public.municipio m ON e.cd_mun = m.cd_mun
+JOIN public.microdados_ed_basica mb ON e.cd_escola = mb.cd_escola
+WHERE m.nm_mun = 'Barreirinhas'
+  AND mb.qt_transp_publico > 0;","SELECT e.nm_escola
+FROM public.escola AS e
+JOIN public.municipio AS m ON e.cd_mun = m.cd_mun
+JOIN public.unidade_federativa AS uf ON m.cd_uf = uf.cd_uf
+WHERE m.nm_mun = 'Barreirinhas'
+  AND e.tp_transporte_aluno = 5;",False,False,False,False,"The `escola` table does not contain a column named `tp_transporte_aluno`. Additionally, there is no information in the provided schema to indicate how to identify 'transporte fluvial' (fluvial transport) or if a code '5' would represent it.","column e.tp_transporte_aluno does not exist
+LINE 6:   AND e.tp_transporte_aluno = 5;
+              ^
+",
+Filtre as escolas com vínculo com a secretaria de saúde no estado do Espírito Santo.,"SELECT e.nm_escola
+FROM public.escola e
+JOIN public.municipio m ON e.cd_mun = m.cd_mun
+JOIN public.unidade_federativa uf ON m.cd_uf = uf.cd_uf
+JOIN public.microdados_ed_basica mb ON e.cd_escola = mb.cd_escola
+WHERE uf.nm_uf = 'Espírito Santo'
+  AND mb.in_vinculo_secretaria_saude = 1;","SELECT e.nm_escola
+FROM public.escola AS e
+JOIN public.unidade_federativa AS uf ON e.cd_uf = uf.cd_uf
+JOIN public.municipio AS m ON e.cd_mun = m.cd_mun
+WHERE uf.nm_uf = 'Espírito Santo'
+  AND e.in_vinculo_secretaria_saude = 1;",False,False,False,False,"The `in_vinculo_secretaria_saude` column is not present in the `public.escola` table. It exists in the `public.microdados_ed_basica` table. The query attempts to filter on `e.in_vinculo_secretaria_saude`, which would result in an error. A join to `public.microdados_ed_basica` is required to access this column.","column e.in_vinculo_secretaria_saude does not exist
+LINE 6:   AND e.in_vinculo_secretaria_saude = 1;
+              ^
+",
+Quais unidades de ensino em Parintins dependem de gerador de combustível fóssil?,"SELECT e.nm_escola
+FROM public.escola e
+JOIN public.municipio m ON e.cd_mun = m.cd_mun
+JOIN public.microdados_ed_basica mb ON e.cd_escola = mb.cd_escola
+WHERE m.nm_mun = 'Parintins'
+  AND mb.in_energia_gerador_fossil = 1;","SELECT e.nm_escola
+FROM public.escola AS e
+JOIN public.municipio AS m ON e.cd_mun = m.cd_mun
+JOIN public.unidade_federativa AS uf ON m.cd_uf = uf.cd_uf
+WHERE m.nm_mun = 'Parintins'
+  AND e.tp_ocupacao_predio_escolar = 2
+  AND uf.sigla_uf = 'AM';",False,False,False,False,"The predicted SQL incorrectly uses `e.tp_ocupacao_predio_escolar = 2` (building occupation type is 'Rented') to answer the question about 'fossil fuel generators'. The correct information about fossil fuel generators (`in_energia_gerador_fossil`) is available in the `public.microdados_ed_basica` table, which is not joined or utilized in the query.","column e.tp_ocupacao_predio_escolar does not exist
+LINE 6:   AND e.tp_ocupacao_predio_escolar = 2
+              ^
+",
+Qual a densidade de escolas (unidades por km²) em cada distrito de São Paulo?,"SELECT d.cd_dist, COUNT(e.cd_escola)::numeric / NULLIF(SUM(ST_Area(d.geometry::geography))/1000000, 0) as densidade
+FROM public.distrito d
+JOIN public.municipio m ON d.cd_mun = m.cd_mun
+LEFT JOIN public.escola e ON ST_Contains(d.geometry, e.geometry)
+WHERE m.nm_mun = 'São Paulo'
+GROUP BY d.cd_dist;","SELECT
+    d.cd_dist,
+    COUNT(e.cd_escola)::numeric / NULLIF(d.area_km2, 0) AS densidade_escolas_km2
+FROM
+    public.distrito AS d
+    JOIN public.municipio AS m ON d.cd_mun = m.cd_mun
+    JOIN public.escola AS e ON ST_Contains(d.geometry, e.geometry)
+WHERE
+    m.nm_mun = 'São Paulo'
+GROUP BY
+    d.cd_dist,
+    d.area_km2
+ORDER BY
+    d.cd_dist;",False,False,False,True,The query correctly identifies schools within each district of the 'São Paulo' municipality using a spatial join (ST_Contains) and then calculates the density by dividing the count of schools by the district's area. The use of NULLIF prevents division by zero. This is a valid and logical interpretation of the question.,"column d.area_km2 does not exist
+LINE 3:     COUNT(e.cd_escola)::numeric / NULLIF(d.area_km2, 0) AS d...
+                                                 ^
+HINT:  Perhaps you meant to reference the column ""m.area_km2"".
+",
+Liste as escolas que estão a menos de 200 metros de distância de outra escola (clusters escolares) em Copacabana.,"SELECT DISTINCT e1.nm_escola
+FROM public.escola e1
+JOIN public.escola e2 ON ST_DWithin(e1.geometry::geography, e2.geometry::geography, 200)
+JOIN public.municipio m ON e1.cd_mun = m.cd_mun
+WHERE m.nm_mun = 'Rio de Janeiro'
+  AND e1.nm_bairro = 'Copacabana'
+  AND e1.cd_escola <> e2.cd_escola;","SELECT e1.nm_escola, e2.nm_escola
+FROM public.escola AS e1
+JOIN public.escola AS e2 ON ST_DWithin(e1.geometry, e2.geometry, 200)
+JOIN public.municipio AS m ON e1.cd_mun = m.cd_mun
+WHERE m.nm_mun = 'Rio de Janeiro'
+  AND e1.nm_bairro = 'Copacabana';",False,False,True,False,"The predicted SQL uses a self-join without a condition to exclude a school from being compared with itself (e.g., `e1.cd_escola != e2.cd_escola`). This means it will incorrectly list each school paired with itself, which does not align with the 'outra escola' (another school) requirement in the question. Additionally, the question asks to 'Liste as escolas' (list the schools), implying a list of unique school names that are part of a cluster, rather than pairs of schools.",,
+Quais escolas em Porto Alegre possuem piscina nas suas dependências?,"SELECT e.nm_escola
+FROM public.escola e
+JOIN public.municipio m ON e.cd_mun = m.cd_mun
+JOIN public.microdados_ed_basica mb ON e.cd_escola = mb.cd_escola
+WHERE m.nm_mun = 'Porto Alegre'
+  AND mb.in_piscina = 1;","SELECT e.nm_escola
+FROM public.escola AS e
+JOIN public.municipio AS m ON e.cd_mun = m.cd_mun
+WHERE m.nm_mun = 'Porto Alegre'
+  AND e.cd_escola IN (SELECT cd_escola FROM public.microdados_ed_basica WHERE in_piscina = 1);",False,False,True,True,"The query correctly identifies schools in 'Porto Alegre' by joining `escola` with `municipio` and then filters these schools to include only those that have a swimming pool, using a subquery on `microdados_ed_basica` where `in_piscina = 1`.",,
+Quantos Centros Pop existem na Região Geográfica Intermediária de Florianópolis?,"SELECT COUNT(cp.nu_identif)
+FROM public.centro_pop cp
+JOIN public.municipio m ON cp.cd_mun = m.cd_mun
+JOIN public.rg_intermediaria rgi ON m.cd_rgint = rgi.cd_rgint
+WHERE rgi.nm_rgint = 'Florianópolis';","SELECT COUNT(*)
+FROM public.centro_pop
+WHERE cd_rgint = (
+    SELECT cd_rgint
+    FROM public.rg_intermediaria
+    WHERE nm_rgint = 'Florianópolis'
+);",False,False,False,False,"The 'public.centro_pop' table does not contain a 'cd_rgint' column. To answer the question, the 'centro_pop' table would need to be joined with 'municipio' (using 'cd_mun') and then 'municipio' with 'rg_intermediaria' (using 'cd_rgint') to filter by the region name.","column ""cd_rgint"" does not exist
+LINE 3: WHERE cd_rgint = (
+              ^
+",
+Qual a quantidade de computadores de mesa destinados aos alunos nas escolas de Joinville?,"SELECT SUM(mb.qt_desktop_aluno) as total_desktops_alunos
+FROM public.microdados_ed_basica mb
+JOIN public.escola e ON mb.cd_escola = e.cd_escola
+JOIN public.municipio m ON e.cd_mun = m.cd_mun
+WHERE m.nm_mun = 'Joinville';","SELECT SUM(qt_comp_portatil_aluno) as total_computadores
+FROM public.microdados_ed_basica
+JOIN public.escola e ON e.cd_escola = microdados_ed_basica.cd_escola
+JOIN public.municipio m ON e.cd_mun = m.cd_mun
+WHERE m.nm_mun = 'Joinville';",False,True,False,False,"The question asks for 'computadores de mesa' (desktop computers), which corresponds to the 'qt_desktop_aluno' column. However, the predicted SQL uses 'qt_comp_portatil_aluno' (portable computers/laptops), which is incorrect.",,
+Quantas escolas possuem ensino bilíngue para surdos em cada estado da região Sul?,"SELECT uf.nm_uf, COUNT(*)
+FROM public.microdados_ed_basica mb
+JOIN public.escola e ON mb.cd_escola = e.cd_escola
+JOIN public.municipio m ON e.cd_mun = m.cd_mun
+JOIN public.unidade_federativa uf ON m.cd_uf = uf.cd_uf
+JOIN public.regiao r ON m.cd_regia = r.cd_regia
+WHERE r.nm_regia = 'Sul'
+  AND mb.in_material_ped_bil_surdos = 1
+GROUP BY uf.nm_uf;","SELECT
+    uf.nm_uf,
+    COUNT(DISTINCT e.cd_escola)
+FROM public.escola AS e
+JOIN public.microdados_ed_basica AS micro
+    ON e.cd_escola = micro.cd_escola
+JOIN public.unidade_federativa AS uf
+    ON e.cd_uf = uf.cd_uf
+JOIN public.regiao AS r
+    ON uf.cd_regia = r.cd_regia
+WHERE
+    r.nm_regia = 'Sul' AND micro.in_material_ped_bil_surdos = 1
+GROUP BY
+    uf.nm_uf;",False,False,True,True,"The query correctly joins the necessary tables (escola, microdados_ed_basica, unidade_federativa, regiao) to filter for schools in the 'Sul' region that offer 'ensino bilíngue para surdos' (using `in_material_ped_bil_surdos = 1`) and then counts them per state, grouping by `nm_uf`.",,
+Mostre as escolas em Campina Grande que possuem auditório e biblioteca.,"SELECT e.nm_escola
+FROM public.escola e
+JOIN public.municipio m ON e.cd_mun = m.cd_mun
+JOIN public.microdados_ed_basica mb ON e.cd_escola = mb.cd_escola
+WHERE m.nm_mun = 'Campina Grande'
+  AND mb.in_auditorio = 1
+  AND mb.in_biblioteca = 1;","SELECT e.nm_escola
+FROM public.escola AS e
+JOIN public.municipio AS m ON e.cd_mun = m.cd_mun
+WHERE m.nm_mun = 'Campina Grande'
+  AND e.in_auditorio = 1
+  AND e.in_biblioteca = 1;",False,False,False,False,The columns 'in_auditorio' and 'in_biblioteca' are not present in the 'public.escola' table. They are located in the 'public.microdados_ed_basica' table. The query needs to join with 'microdados_ed_basica' to access these attributes.,"column e.in_auditorio does not exist
+LINE 5:   AND e.in_auditorio = 1
+              ^
+",
+Liste os municípios da Região Geográfica Imediata de São Raimundo Nonato que possuem escolas de ensino médio.,"SELECT DISTINCT m.nm_mun
+FROM public.municipio m
+JOIN public.rg_imediata rgi ON m.cd_rgi = rgi.cd_rgi
+JOIN public.escola e ON m.cd_mun = e.cd_mun
+JOIN public.microdados_ed_basica mb ON e.cd_escola = mb.cd_escola
+WHERE rgi.nm_rgi = 'São Raimundo Nonato'
+  AND mb.in_med = 1;","SELECT m.nm_mun
+FROM public.municipio AS m
+JOIN public.rg_imediata AS rgi ON m.cd_rgi = rgi.cd_rgi
+JOIN public.escola AS e ON m.cd_mun = e.cd_mun
+JOIN public.microdados_ed_basica AS micro ON e.cd_escola = micro.cd_escola
+WHERE rgi.nm_rgi = 'São Raimundo Nonato'
+  AND micro.in_med = 1;",False,False,True,True,The query correctly identifies municipalities by joining `municipio` with `rg_imediata` to filter by region name. It then joins with `escola` and `microdados_ed_basica` to find schools offering 'Ensino Médio' (high school) using the `in_med = 1` flag. The logic accurately addresses all parts of the question.,,
+Qual a média de alunos por turma nas escolas de ensino fundamental de Joinville?,"SELECT SUM(mb.qt_mat_fund)::numeric / NULLIF(SUM(mb.qt_tur_fund), 0)
+FROM public.microdados_ed_basica mb
+JOIN public.escola e ON mb.cd_escola = e.cd_escola
+JOIN public.municipio m ON e.cd_mun = m.cd_mun
+WHERE m.nm_mun = 'Joinville';","SELECT SUM(qt_mat_fund_ai)::numeric / NULLIF(SUM(qt_tur_fund_ai), 0) as media_alunos_por_turma_fund
+FROM public.microdados_ed_basica
+JOIN public.escola e ON e.cd_escola = microdados_ed_basica.cd_escola
+JOIN public.municipio m ON e.cd_mun = m.cd_mun
+WHERE m.nm_mun = 'Joinville';",False,False,False,False,"The question asks for the average number of students per class in 'ensino fundamental' (elementary school) as a whole. The predicted SQL, however, uses `qt_mat_fund_ai` and `qt_tur_fund_ai`, which specifically refer to 'Ensino Fundamental - Anos Iniciais' (Early Years of Elementary School). To answer the question comprehensively for all of 'ensino fundamental', the query should have used `qt_mat_fund` and `qt_tur_fund`.",,
+Conte o número de escolas que realizam queima de lixo no estado do Maranhão.,"SELECT COUNT(*)
+FROM public.microdados_ed_basica mb
+JOIN public.escola e ON mb.cd_escola = e.cd_escola
+JOIN public.municipio m ON e.cd_mun = m.cd_mun
+JOIN public.unidade_federativa uf ON m.cd_uf = uf.cd_uf
+WHERE uf.nm_uf = 'Maranhão'
+  AND mb.in_lixo_queima = 1;","SELECT COUNT(*)
+FROM public.microdados_ed_basica mb
+JOIN public.escola e ON mb.cd_escola = e.cd_escola
+JOIN public.unidade_federativa uf ON e.cd_uf = uf.cd_uf
+WHERE uf.nm_uf = 'Maranhão'
+  AND mb.in_lixo_queima = 1;",False,False,True,True,"The query correctly joins the necessary tables (microdados_ed_basica, escola, and unidade_federativa) to filter for schools in 'Maranhão' that have 'in_lixo_queima' set to 1 (indicating trash burning) and then counts them. This directly answers the question.",,
+Identifique os Centros Pop que estão situados no estado de Minas Gerais.,"SELECT cp.*
+FROM public.centro_pop cp
+JOIN public.municipio m ON cp.cd_mun = m.cd_mun
+JOIN public.unidade_federativa uf ON m.cd_uf = uf.cd_uf
+WHERE uf.nm_uf = 'Minas Gerais';","SELECT cp.nu_identif
+FROM public.centro_pop cp
+JOIN public.unidade_federativa uf ON cp.cd_uf = uf.cd_uf
+WHERE uf.nm_uf = 'Minas Gerais';",False,False,False,False,The 'centro_pop' table does not have a 'cd_uf' column. The join condition 'cp.cd_uf = uf.cd_uf' is invalid because 'cp.cd_uf' does not exist in the 'public.centro_pop' table. A correct approach would be to join 'centro_pop' with 'unidade_federativa' using 'cp.uf = uf.sigla_uf' or by joining through the 'municipio' table using 'cd_mun'.,"column cp.cd_uf does not exist
+LINE 3: JOIN public.unidade_federativa uf ON cp.cd_uf = uf.cd_uf
+                                             ^
+HINT:  Perhaps you meant to reference the column ""cp.cd_mun"" or the column ""uf.cd_uf"".
+",
+Conte o número de CRAS existentes em municípios com área maior que 5000 km² no Mato Grosso.,"SELECT COUNT(c.nu_identif)
+FROM public.cras c
+JOIN public.municipio m ON c.cd_mun = m.cd_mun
+JOIN public.unidade_federativa uf ON m.cd_uf = uf.cd_uf
+WHERE uf.nm_uf = 'Mato Grosso'
+  AND m.area_km2 > 5000;","SELECT COUNT(c.nu_identif)
+FROM public.cras c
+JOIN public.municipio m ON c.cd_mun = m.cd_mun
+JOIN public.unidade_federativa uf ON m.cd_uf = uf.cd_uf
+WHERE uf.nm_uf = 'Mato Grosso'
+  AND m.area_km2 > 5000;",True,True,True,True,"The predicted SQL query correctly identifies CRAS entities, joins them with municipalities and states, and applies the specified filters for 'Mato Grosso' and municipality area greater than 5000 km², then counts the distinct CRAS identifiers. This accurately answers the natural language question based on the provided schema.",,
+Calcule a média de salas de aula utilizadas nas escolas privadas de Brasília.,"SELECT AVG(mb.qt_salas_utilizadas)
+FROM public.microdados_ed_basica mb
+JOIN public.escola e ON mb.cd_escola = e.cd_escola
+JOIN public.municipio m ON e.cd_mun = m.cd_mun
+WHERE m.nm_mun = 'Brasília'
+  AND e.tp_depende = 4;","SELECT AVG(qt_salas_utilizadas)
+FROM public.escola e
+JOIN public.municipio m ON e.cd_mun = m.cd_mun
+WHERE m.nm_mun = 'Brasília'
+  AND e.tp_depende = 4;",False,False,False,False,The column 'qt_salas_utilizadas' is not present in the 'public.escola' table. It exists in the 'public.microdados_ed_basica' table. The query needs to join with 'public.microdados_ed_basica' to access this column for the average calculation.,"column ""qt_salas_utilizadas"" does not exist
+LINE 1: SELECT AVG(qt_salas_utilizadas)
+                   ^
+",
+Qual a quantidade de bibliotecas públicas por município na Região Geográfica Imediata de Ilhéus-Itabuna?,"SELECT m.nm_mun, COUNT(b.cd_bib)
+FROM public.biblioteca b
+JOIN public.municipio m ON b.cd_mun = m.cd_mun
+JOIN public.rg_imediata rgi ON m.cd_rgi = rgi.cd_rgi
+WHERE rgi.nm_rgi = 'Ilhéus-Itabuna'
+GROUP BY m.nm_mun;","SELECT
+    m.nm_mun,
+    COUNT(b.cd_bib) AS qtd_bibliotecas
+FROM public.biblioteca AS b
+JOIN public.municipio AS m
+  ON b.cd_mun = m.cd_mun
+JOIN public.rg_imediata AS rgi
+  ON m.cd_rgi = rgi.cd_rgi
+WHERE
+  rgi.nm_rgi = 'Ilhéus-Itabuna'
+GROUP BY
+  m.nm_mun;",False,False,True,True,"The query correctly joins the `biblioteca`, `municipio`, and `rg_imediata` tables to link libraries to their respective municipalities and immediate geographic regions. It filters by the specified region name ('Ilhéus-Itabuna') and then groups by municipality name to count the libraries, directly addressing all parts of the question. The term 'bibliotecas públicas' is interpreted as all entries in the `biblioteca` table, which is a reasonable assumption given the schema does not provide specific values for the 'tipo' column to distinguish public from other types of libraries.",,
+Quais unidades do CRAS em Diadema estão localizadas no bairro Eldorado?,"SELECT c.nu_identif
+FROM public.cras c
+JOIN public.municipio m ON c.cd_mun = m.cd_mun
+WHERE m.nm_mun = 'Diadema'
+  AND c.bairro = 'Eldorado';","SELECT c.nu_identif
+FROM public.cras c
+JOIN public.municipio m ON c.cd_mun = m.cd_mun
+JOIN public.biblioteca b ON ST_Contains(b.geometry, c.geometry)
+WHERE m.nm_mun = 'Diadema'
+  AND b.nm_bairro = 'Eldorado';",False,False,True,False,"The predicted SQL incorrectly determines the neighborhood of the CRAS unit by spatially joining with the 'biblioteca' table and filtering on 'b.nm_bairro'. The 'cras' table itself has a 'bairro' column (c.bairro) which should be used directly to filter for 'Eldorado', making the join with 'biblioteca' unnecessary and logically flawed for this specific question.",,
+Quantas escolas em Anápolis possuem sala de recursos multifuncionais para AEE?,"SELECT COUNT(*)
+FROM public.microdados_ed_basica mb
+JOIN public.escola e ON mb.cd_escola = e.cd_escola
+JOIN public.municipio m ON e.cd_mun = m.cd_mun
+WHERE m.nm_mun = 'Anápolis'
+  AND mb.in_sala_atendimento_especial = 1;","SELECT
+    COUNT(*)
+FROM
+    public.microdados_ed_basica AS e
+    JOIN public.escola AS s ON e.cd_escola = s.cd_escola
+    JOIN public.municipio AS m ON s.cd_mun = m.cd_mun
+WHERE
+    m.nm_mun = 'Anápolis' AND e.in_sala_atendimento_especial = 1;",False,True,True,True,"The query correctly identifies schools in 'Anápolis' by joining `escola` and `municipio` tables. It then filters for schools possessing a 'sala de atendimento especial' (special attendance room) using the `in_sala_atendimento_especial` column from `microdados_ed_basica`, which is a reasonable interpretation of 'sala de recursos multifuncionais para AEE'. The `COUNT(*)` aggregates the result as requested.",,
+Quais escolas em Bagé possuem campo de futebol ou quadra descoberta?,"SELECT e.nm_escola
+FROM public.escola e
+JOIN public.municipio m ON e.cd_mun = m.cd_mun
+JOIN public.microdados_ed_basica mb ON e.cd_escola = mb.cd_escola
+WHERE m.nm_mun = 'Bagé'
+  AND (mb.in_quadra_esportes_descoberta = 1 OR mb.in_quadra_esportes = 1);","SELECT e.nm_escola
+FROM public.escola AS e
+JOIN public.municipio AS m ON e.cd_mun = m.cd_mun
+JOIN public.unidade_federativa AS uf ON m.cd_uf = uf.cd_uf
+WHERE m.nm_mun = 'Bagé'
+  AND (e.in_quadra_esportes = 1 OR e.in_campo_esportes = 1);",False,False,False,False,"The predicted SQL attempts to filter on columns `e.in_quadra_esportes` and `e.in_campo_esportes` which do not exist in the `public.escola` table. Information about school infrastructure like sports courts is found in the `public.microdados_ed_basica` table, which would need to be joined. Additionally, there is no direct column for 'campo de esportes' or 'campo de futebol' in the schema, though `in_quadra_esportes_descoberta` in `microdados_ed_basica` would be relevant for 'quadra descoberta'.","column e.in_quadra_esportes does not exist
+LINE 6:   AND (e.in_quadra_esportes = 1 OR e.in_campo_esportes = 1);
+               ^
+",
+Quais bibliotecas no estado do Espírito Santo estão localizadas em prédios compartilhados com escolas (análise espacial de sobreposição)?,"SELECT b.nm_bib
+FROM public.biblioteca b
+JOIN public.municipio m ON b.cd_mun = m.cd_mun
+JOIN public.unidade_federativa uf ON m.cd_uf = uf.cd_uf
+JOIN public.escola e ON ST_DWithin(b.geometry, e.geometry, 20)
+WHERE uf.nm_uf = 'Espírito Santo';","SELECT b.cd_bib, b.nm_bib
+FROM public.biblioteca b
+JOIN public.unidade_federativa uf ON b.cd_uf = uf.cd_uf
+JOIN public.escola e ON ST_Intersects(b.geometry, e.geometry)
+WHERE uf.nm_uf = 'Espírito Santo';",False,False,False,True,"The query correctly identifies libraries in the state of 'Espírito Santo' and uses `ST_Intersects` to find those whose spatial geometry overlaps with any school, directly addressing the question's requirements for spatial analysis and shared locations.",,
+Qual a soma de profissionais de apoio escolar (monitores) nas escolas de Curitiba?,"SELECT SUM(mb.qt_prof_monitores) as total_monitores
+FROM public.microdados_ed_basica mb
+JOIN public.escola e ON mb.cd_escola = e.cd_escola
+JOIN public.municipio m ON e.cd_mun = m.cd_mun
+WHERE m.nm_mun = 'Curitiba';","SELECT SUM(mb.qt_prof_monitores)
+FROM public.microdados_ed_basica mb
+JOIN public.escola e ON mb.cd_escola = e.cd_escola
+JOIN public.municipio m ON e.cd_mun = m.cd_mun
+WHERE m.nm_mun = 'Curitiba';",False,False,True,True,"The query correctly identifies the 'qt_prof_monitores' column in 'microdados_ed_basica' for summing, joins with 'escola' and 'municipio' tables to filter by municipality name 'Curitiba', and uses the SUM aggregate function as requested by the question.",,
+Quais escolas em Aracaju possuem acesso à internet para uso da comunidade?,"SELECT e.nm_escola
+FROM public.escola e
+JOIN public.municipio m ON e.cd_mun = m.cd_mun
+JOIN public.microdados_ed_basica mb ON e.cd_escola = mb.cd_escola
+WHERE m.nm_mun = 'Aracaju'
+  AND mb.in_internet_comunidade = 1;","SELECT e.nm_escola
+FROM public.escola AS e
+JOIN public.municipio AS m ON e.cd_mun = m.cd_mun
+JOIN public.unidade_federativa AS uf ON m.cd_uf = uf.cd_uf
+WHERE m.nm_mun = 'Aracaju'
+  AND e.cd_escola IN (SELECT cd_escola FROM public.microdados_ed_basica WHERE in_internet_comunidade = 1);",False,False,True,True,The query correctly identifies schools in 'Aracaju' by joining `escola` with `municipio` and filtering by `nm_mun`. It then accurately filters these schools to include only those with internet access for the community by checking the `in_internet_comunidade` flag in the `microdados_ed_basica` table using a subquery. The joins and conditions are logically sound and directly address the question.,,
+Calcule a distância média entre as escolas estaduais e a biblioteca pública mais próxima em Recife.,"SELECT AVG(dist_min) as media_distancia_biblioteca
+FROM (
+    SELECT MIN(ST_Distance(e.geometry::geography, b.geometry::geography)) as dist_min
+    FROM public.escola e
+    CROSS JOIN public.biblioteca b
+    JOIN public.municipio m ON e.cd_mun = m.cd_mun
+    WHERE m.nm_mun = 'Recife'
+      AND e.tp_depende = 2
+      AND b.cd_mun = m.cd_mun
+    GROUP BY e.cd_escola
+) sub;","SELECT AVG(dist.distancia)
+FROM (
+    SELECT
+        ST_Distance(e.geometry::geography, b.geometry::geography) AS distancia
+    FROM public.escola AS e
+    JOIN public.biblioteca AS b
+        ON ST_Within(e.geometry, b.geometry, 10000)
+    WHERE
+        e.cd_uf = (SELECT cd_uf FROM public.unidade_federativa WHERE nm_uf = 'Recife')
+        AND e.tp_depende = 2
+) AS dist;",False,False,False,False,"The query incorrectly filters for 'Recife' by using `cd_uf` from `unidade_federativa` instead of `cd_mun` from `municipio`. More critically, the `ST_Within` function with a distance parameter is misused and does not correctly identify the 'closest' library for each school; it would need a more complex spatial join (e.g., `LATERAL JOIN` with `ORDER BY ST_Distance LIMIT 1`) to find the nearest neighbor.","function st_within(geometry, geometry, integer) does not exist
+LINE 7:         ON ST_Within(e.geometry, b.geometry, 10000)
+                   ^
+HINT:  No function matches the given name and argument types. You might need to add explicit type casts.
+",
